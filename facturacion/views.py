@@ -1,3 +1,4 @@
+import threading
 from decimal import Decimal
 
 from django.conf import settings
@@ -62,8 +63,12 @@ class EmitirFacturaView(APIView):
             payload=request.data,
         )
 
-        # Procesamiento asíncrono — NO bloquea la respuesta.
-        emitir_factura.delay(factura.id)
+        # Procesamiento en hilo de fondo — responde 202 inmediatamente
+        # sin bloquear el worker ni necesitar Redis/Celery broker.
+        fid = factura.id
+        threading.Thread(
+            target=emitir_factura.apply, kwargs={'args': [fid]}, daemon=True
+        ).start()
 
         return Response(
             FacturaEstadoSerializer(factura).data,
